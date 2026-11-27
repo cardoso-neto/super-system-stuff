@@ -19,6 +19,7 @@ brew install --cask basictex  # prompts for a password
 brew install --cask drawio  # diagrams; also links a `drawio` cli
 brew install --cask iina
 brew install --cask vorssaint
+brew install --cask ladybird  # browser
 
 # ai tools
 brew trust humanlayer/humanlayer

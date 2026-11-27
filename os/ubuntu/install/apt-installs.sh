@@ -73,6 +73,12 @@ wget -q -O - https://repo.vivaldi.com/stable/linux_signing_key.pub | sudo apt-ke
 sudo apt update
 sudo apt install vivaldi-stable
 
+# Ladybird https://ladybird.org/download/
+sudo curl -fsSLo /etc/apt/keyrings/ladybird.asc https://apt.ladybird.org/ladybird.asc
+printf 'Types: deb\nURIs: https://apt.ladybird.org\nSuites: %s\nComponents: main\nSigned-By: /etc/apt/keyrings/ladybird.asc\n' "$(. /etc/os-release && echo "$VERSION_CODENAME")" | sudo tee /etc/apt/sources.list.d/ladybird.sources
+sudo apt update
+sudo apt install ladybird
+
 # AppImage Launcher https://github.com/TheAssassin/AppImageLauncher
 sudo add-apt-repository ppa:appimagelauncher-team/stable
 sudo apt install appimagelauncher

@@ -19,13 +19,15 @@ else
 fi
 
 # shellcheck disable=SC2329
-# __pycache__ is skipped: it may be root-owned, and it is not source (#25536).
+# readonly_tree skips __pycache__: it may be root-owned, and it is not source (#25536).
+# writable_tree opens only the directories it owns, so it also opens a
+# __pycache__ that a repository tracks, and git can replace its files.
 readonly_tree() {
     find -P "$1" -name __pycache__ -prune -o -type f \( -perm /222 -o ! -perm -040 -o \( -perm /111 ! -perm -010 \) \) -exec chmod a-w,g+rX {} +
     find -P "$1" -name __pycache__ -prune -o -type d \( -perm /222 -o ! -perm -050 \) -exec chmod a-w,g+rx {} +
 }
 writable_tree() {
-    find -P "$1" -name __pycache__ -prune -o -type d ! -perm -200 -exec chmod u+w {} +
+    find -P "$1" -type d -user "$(id -u)" ! -perm -200 -exec chmod u+w {} +
 }
 
 share_annex() {

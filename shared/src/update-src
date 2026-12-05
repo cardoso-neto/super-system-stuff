@@ -19,7 +19,7 @@ else
 fi
 
 # shellcheck disable=SC2329
-# __pycache__ is skipped: it may be root-owned, and it is not source.
+# __pycache__ is skipped: it may be root-owned, and it is not source (#25536).
 readonly_tree() {
     find -P "$1" -name __pycache__ -prune -o -type f \( -perm /222 -o ! -perm -040 -o \( -perm /111 ! -perm -010 \) \) -exec chmod a-w,g+rX {} +
     find -P "$1" -name __pycache__ -prune -o -type d \( -perm /222 -o ! -perm -050 \) -exec chmod a-w,g+rx {} +
@@ -44,13 +44,38 @@ share_annex() {
     fi
 }
 
+# Stopgap for QuorumUS/actacollecta#24745: OpenZFS 2.4.0/2.4.1 with dedup can
+# write a file with its size intact but all zeros (openzfs/zfs#18366). Git
+# reports such a loose object as corrupt and the fetch fails. Move each
+# reported object aside only when it is all zeros, then fetch once more.
+fetch_origin() {
+    local repo=$1 err oid path moved=0
+    err=$(mktemp)
+    if git --git-dir="$repo" fetch -p origin 2> >(tee "$err" >&2); then
+        rm -f "$err"; return 0
+    fi
+    sleep 1  # let tee finish writing
+    for oid in $(grep -oE '(unpack|loose object|existing object info) [0-9a-f]{40}' "$err" | grep -oE '[0-9a-f]{40}$' | sort -u); do
+        path=$repo/objects/${oid:0:2}/${oid:2}
+        [[ -f $path && ! -L $path && -s $path ]] || continue
+        cmp -s -n "$(stat -c %s "$path")" "$path" /dev/zero || continue
+        mkdir -p "$repo/zeroed-objects"
+        mv -f "$path" "$repo/zeroed-objects/$oid.$(date -u +%Y%m%dT%H%M%SZ)"
+        echo "Moved zero-filled loose object $oid aside (#24745)" >&2
+        moved=1
+    done
+    rm -f "$err"
+    (( moved )) || return 1
+    git --git-dir="$repo" fetch -p origin
+}
+
 update_repo() (
     set -e
     repo=$1
     name=${repo#"$bare_root/"}
     reference=$reference_root/$name
     echo "Updating $name"
-    git --git-dir="$repo" fetch -p origin
+    fetch_origin "$repo"
     branch=$(git --git-dir="$repo" config --get src.referenceBranch || true)
     if [[ -z $branch ]]; then
         if git --git-dir="$repo" show-ref --verify --quiet refs/remotes/origin/master; then

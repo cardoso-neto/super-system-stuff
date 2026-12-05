@@ -19,13 +19,13 @@ else
 fi
 
 # shellcheck disable=SC2329
+# __pycache__ is skipped: it may be root-owned, and it is not source.
 readonly_tree() {
-    find -P "$1" -type f -exec chmod a-w,g+rX {} +
-    find -P "$1" -type d -exec chmod a-w,g+rx {} +
+    find -P "$1" -name __pycache__ -prune -o -type f \( -perm /222 -o ! -perm -040 -o \( -perm /111 ! -perm -010 \) \) -exec chmod a-w,g+rX {} +
+    find -P "$1" -name __pycache__ -prune -o -type d \( -perm /222 -o ! -perm -050 \) -exec chmod a-w,g+rx {} +
 }
 writable_tree() {
-    find -P "$1" -type d -exec chmod u+w {} +
-    find -P "$1" -type f -exec chmod u+w {} +
+    find -P "$1" -name __pycache__ -prune -o -type d ! -perm -200 -exec chmod u+w {} +
 }
 
 share_annex() {
@@ -77,15 +77,15 @@ update_repo() (
     if git -C "$reference" symbolic-ref -q HEAD >/dev/null; then
         echo 'Reference is on a branch; skipping' >&2; exit 1
     fi
-    if [[ -n $(git -C "$reference" status --porcelain --untracked-files=all --ignored) ]]; then
-        echo 'Reference contains changes or extra files; skipping' >&2; exit 1
-    fi
-    git -C "$reference" merge-base --is-ancestor HEAD "$target" || { echo 'Reference cannot fast-forward; skipping' >&2; exit 1; }
     trap 'readonly_tree "$reference"' EXIT
     trap 'exit 130' INT
     trap 'exit 143' TERM
     writable_tree "$reference"
-    git -c core.hooksPath=/dev/null -C "$reference" merge --ff-only "$target"
+    # A reference checkout is read-only, so its tracked files hold no work: a
+    # change that git status reports is noise, such as the stale index entry of
+    # an unlocked git-annex file. Force the target over it. Untracked and
+    # ignored files (.env.*, .venv, __pycache__) stay.
+    git -c core.hooksPath=/dev/null -C "$reference" checkout --quiet --force --detach "$target"
 )
 
 [[ -d $bare_root ]] || { echo "Missing bare repository root: $bare_root" >&2; exit 1; }

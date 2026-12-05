@@ -26,7 +26,9 @@ Local branch refs are not advanced; base new worktrees on `origin/master` or the
 
 Both helpers share a lock.
 A scheduled update exits if the lock is busy; explicit repository updates wait.
-Updates refuse reference checkouts with tracked changes, untracked or ignored files, an attached branch, an unrelated repository, or a history that cannot fast-forward.
+Updates force each reference checkout to the target commit: it is read-only, so a tracked change there is noise, such as a stale index entry of an unlocked git-annex file.
+Untracked and ignored files stay.
+Updates refuse reference checkouts with an attached branch or an unrelated repository.
 Reference checkout commands disable hooks for that command only.
 Other worktrees retain their hooks.
 
